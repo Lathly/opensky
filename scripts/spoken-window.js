@@ -49,7 +49,7 @@ let apps;
 setTimeout(() => {
   console.error("Timed out");
   stop(1);
-}, 300000).unref();
+}, 600000).unref();
 
 // What the person says, and what the AI does for it. `seen` is the shape of the
 // last picture it got.
@@ -101,6 +101,50 @@ globalThis.fetch = async (address, options) => {
     ],
   });
 };
+{
+  const { Guard } = require("../app/controls/guard");
+  for (const name of [
+    "before",
+    "recheck",
+    "painted",
+    "watchPlace",
+    "lively",
+    "lookAgain",
+  ]) {
+    const real = Guard.prototype[name];
+    Guard.prototype[name] = async function (...args) {
+      if (name === "watchPlace")
+        log(
+          "area",
+          JSON.stringify(args[2] ?? null),
+          "sees",
+          JSON.stringify(await this.observation?.focus),
+          "aimed",
+          JSON.stringify(this.aimed),
+        );
+      try {
+        const got = await real.apply(this, args);
+        const { movement } = args[0]?.place ?? {};
+        log(
+          "guard",
+          name,
+          ["before", "recheck"].includes(name) ? "ok" : !!got,
+          movement ? "itself " + movement.itself : "",
+        );
+        return got;
+      } catch (error) {
+        log(
+          "guard",
+          name,
+          "stopped",
+          error.redrawn ? "redrawn" : "",
+          error.message,
+        );
+        throw error;
+      }
+    };
+  }
+}
 require("../app/main");
 
 const driver = linux ? null : require("../app/native");
@@ -459,9 +503,31 @@ async function verify() {
     { text: "", count: 1 },
     tint,
   );
+  {
+    const { access } = require("../app/controls/platform").__proto__
+      ? { access: null }
+      : {};
+    const { platformAccess } = require("../app/controls/platform");
+    const reader = platformAccess((read) => read());
+    await person.click(editor);
+    await wait(500);
+    console.log(
+      "NAMES",
+      JSON.stringify(await reader.run("snapshot", {}).catch((e) => e.message)),
+    );
+    console.log(
+      "FOCUS",
+      JSON.stringify(await reader.focus().catch((e) => e.message)),
+    );
+  }
   // Where nothing ever stands still, no picture is like the one before.
   for (const [kind, name] of [
     ["waves", "on a page that never stands still"],
+    ["bubbles", "never: bubbles"],
+    ["pulse", "never: pulse"],
+    ["drift", "never: drift"],
+    ["snow", "never: snow"],
+    ["glow", "never: glow"],
     // Without a name, a button that never looks the same isn't clicked.
     ...(linux
       ? []
